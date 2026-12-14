@@ -147,7 +147,20 @@ export default class CallSdk {
       method: 'POST',
       headers: headers,
       body: body ? JSON.stringify(body) : null
-    }).then(r => r.json());
+    }).then(async r => {
+      const text = await r.text();
+      if (text.trim() === 'Invalid CORS request') {
+        throw new Error('呼叫中心拒绝跨域请求，请检查允许的页面来源并重启 voxai-call');
+      }
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (_) {
+        throw new Error(`呼叫中心返回非 JSON 响应（HTTP ${r.status}）`);
+      }
+      if (!r.ok) throw new Error(data.message || data.msg || `HTTP ${r.status}`);
+      return data;
+    });
   }
 
   // ---- 坐席状态 ----

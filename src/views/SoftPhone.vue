@@ -396,7 +396,8 @@ const handleConnect = async () => {
     agentToken.value = res.data.token
     initVoxai(res.data)
     connected.value = true
-    agentState.value = 'LOGIN'
+    // 登录成功即允许坐席执行操作；后续 WebSocket 状态会覆盖该值。
+    agentState.value = res.data.agentState || 'NOT_READY'
 
     // 4. SIP 注册到 FS (loginType=1 SIP / loginType=2 WebRTC)
     if (loginForm.loginType <= 2) {
