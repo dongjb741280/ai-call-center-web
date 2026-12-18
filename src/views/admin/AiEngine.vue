@@ -3,6 +3,7 @@
     <div class="page-header">
       <h2>AI 引擎</h2>
       <div>
+        <AiDraft />
         <AiDebug />
         <el-button type="primary" @click="handleAdd">
           <el-icon><Plus /></el-icon>
@@ -117,6 +118,7 @@
 </template>
 
 <script setup>
+import AiDraft from './AiDraft.vue'
 import AiDebug from './AiDebug.vue'
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
