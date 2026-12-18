@@ -1,11 +1,14 @@
 <template>
   <div class="page-card">
     <div class="page-header">
-      <h2>ai引擎</h2>
-      <el-button type="primary" @click="handleAdd">
-        <el-icon><Plus /></el-icon>
-        新增
-      </el-button>
+      <h2>AI 引擎</h2>
+      <div>
+        <AiDebug />
+        <el-button type="primary" @click="handleAdd">
+          <el-icon><Plus /></el-icon>
+          新增
+        </el-button>
+      </div>
     </div>
 
     <el-form :model="searchForm" inline class="search-form">
@@ -114,6 +117,7 @@
 </template>
 
 <script setup>
+import AiDebug from './AiDebug.vue'
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getEngineList, saveEngine, deleteEngine } from '@/api/config'
