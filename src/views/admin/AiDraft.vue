@@ -18,10 +18,29 @@
       <el-form-item label="系统提示词">
         <el-input v-model="draft.prompt" type="textarea" :rows="4" maxlength="2000" show-word-limit />
       </el-form-item>
-      <el-form-item label="单轮试聊（使用已保存的提示词）">
+      <el-form-item v-if="draft.id" label="平台发布记录">
+        <el-button :disabled="dirty || busy" @click="publish(0)">发布已保存草稿</el-button>
+        <el-button :disabled="busy" @click="history">查看版本</el-button>
+        <span style="margin-left:12px">{{ draft.releaseNo ? '当前 V' + draft.releaseNo : '未发布' }}</span>
+      </el-form-item>
+      <el-form-item v-if="versions.length" label="选择试聊版本">
+        <el-select v-model="selected" style="width:100%">
+          <el-option label="已保存草稿" :value="0" />
+          <el-option v-for="item in versions" :key="item.releaseNo" :value="item.releaseNo"
+                     :label="'V' + item.releaseNo + ' · ' + item.name + ' · ' + new Date(item.publishedAt).toLocaleString()" />
+        </el-select>
+      </el-form-item>
+      <div v-if="snapshot">
+        <p>开场白 · {{ snapshot.greeting }}</p>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">提示词 · {{ snapshot.prompt }}</p>
+        <el-button v-if="selected < draft.releaseNo" :disabled="busy || dirty" @click="publish(selected)">
+          回滚至 V{{ selected }}
+        </el-button>
+      </div>
+      <el-form-item :label="selected ? '单轮试聊 · V' + selected : '单轮试聊 · 已保存草稿'">
         <el-input v-model="question" maxlength="500" placeholder="请输入模拟客户问题">
           <template #append>
-            <el-button :disabled="busy || dirty || !question.trim()" @click="test">试聊</el-button>
+            <el-button :disabled="busy || dirty || !draft.id || !question.trim()" @click="test">试聊</el-button>
           </template>
         </el-input>
       </el-form-item>
@@ -48,9 +67,14 @@ const question = ref('')
 const answer = ref('')
 const saved = ref('')
 const dirty = computed(() => JSON.stringify(draft.value) !== saved.value)
-watch([draft, question], () => { answer.value = '' }, { deep: true })
+const versions = ref([])
+const selected = ref(0)
+const snapshot = computed(() => versions.value.find(row => row.releaseNo === selected.value))
+watch([draft, question, selected], () => { answer.value = '' }, { deep: true })
 
 function select(row) {
+  versions.value = []
+  selected.value = 0
   draft.value = row ? { ...row } : { name: '', greeting: '', prompt: '' }
   saved.value = JSON.stringify(draft.value)
   question.value = ''
@@ -91,10 +115,32 @@ function save() {
   })
 }
 
+function history() {
+  run(() => request.get(url + 'drafts/' + draft.value.id + '/releases'), data => {
+    versions.value = data
+    if (!data.length) ElMessage.info('暂无发布记录')
+    else selected.value = data[0].releaseNo
+  })
+}
+
+async function publish(restore) {
+  const message = restore ? '将 V' + restore + ' 作为新版本发布，保留当前草稿？' : '确认发布当前草稿到平台？'
+  if (!await ElMessageBox.confirm(message).catch(() => false)) return
+  const { id, revision, releaseNo } = draft.value
+  run(() => request.post(url + 'drafts/' + id + '/releases', null, {
+    params: { revision, current: releaseNo, restore }
+  }), next => {
+    const updated = { ...draft.value, releaseNo: next }
+    rows.value = rows.value.map(row => row.id === id ? updated : row)
+    select(updated)
+    ElMessage.success('已发布 V' + next)
+  })
+}
+
 function test() {
   if (!draft.value.id) return ElMessage.warning('请先保存草稿')
   run(() => request.post(url + 'debug/chat', {
-    draftId: draft.value.id, revision: String(draft.value.revision), text: question.value
+    draftId: draft.value.id, releaseNo: selected.value || undefined, revision: String(draft.value.revision), text: question.value
   }, { timeout: 60000 }), data => { answer.value = data.text })
 }
 </script>
