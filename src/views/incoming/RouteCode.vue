@@ -228,13 +228,19 @@
           </el-table-column>
           <el-table-column label="路由值" min-width="120">
             <template #default="{ row }">
-              <el-input v-if="row._editing" v-model="row.routeValue" placeholder="路由值" size="small" />
+              <el-select v-if="row._editing && row.routeType === 6" v-model="row.routeValue"
+                         placeholder="选择已发布机器人" size="small" style="width:100%">
+                <el-option v-for="bot in publishedBots" :key="bot.botId + '@' + bot.releaseNo"
+                           :label="bot.name + ' · V' + bot.releaseNo"
+                           :value="bot.botId + '@' + bot.releaseNo" />
+              </el-select>
+              <el-input v-else-if="row._editing" v-model="row.routeValue" placeholder="路由值" size="small" />
               <span v-else>{{ row.routeValue || '-' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="放音类型" width="100" align="center">
             <template #default="{ row }">
-              <template v-if="row._editing">
+              <template v-if="row._editing && row.routeType !== 6">
                 <el-select v-model="row.playType" placeholder="类型" size="small" style="width:100%">
                   <el-option v-for="item in playTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
                 </el-select>
@@ -242,9 +248,14 @@
               <span v-else>{{ playTypeMap[row.playType] || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="放音值" width="90" align="center">
+          <el-table-column label="放音值 / AI 兜底组" min-width="120" align="center">
             <template #default="{ row }">
-              <el-input v-if="row._editing" v-model="row.playValue" placeholder="值" size="small" />
+              <el-select v-if="row._editing && row.routeType === 6" v-model="row.playValue"
+                         placeholder="转人工技能组" size="small" style="width:100%">
+                <el-option v-for="group in groupOptions" :key="group.id"
+                           :label="group.name" :value="String(group.id)" />
+              </el-select>
+              <el-input v-else-if="row._editing" v-model="row.playValue" placeholder="值" size="small" />
               <span v-else>{{ row.playValue || '-' }}</span>
             </template>
           </el-table-column>
@@ -338,18 +349,22 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getVdnList, saveVdn, updateVdn, deleteVdn, getVdnDetail,
   saveVdnConfig, updateVdnConfig, deleteVdnConfig,
-  getVdnDtmfList, saveVdnDtmf, updateVdnDtmf, deleteVdnDtmf } from '@/api/config'
+  getVdnDtmfList, saveVdnDtmf, updateVdnDtmf, deleteVdnDtmf,
+  getPublishedAiBots, getGroupConfigList } from '@/api/config'
 
 // ==================== 列表数据 ====================
 const loading = ref(false)
 const list = ref([])
 const searchForm = reactive({ name: '' })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const publishedBots = ref([])
+const groupOptions = ref([])
 
-const routeTypeMap = { 1: '技能组', 2: '放音', 3: 'IVR', 4: '坐席', 5: '外呼' }
+const routeTypeMap = { 1: '技能组', 2: '放音', 3: 'IVR', 4: '坐席', 5: '外呼', 6: 'AI 机器人' }
 const routeTypeOptions = [
   { value: 1, label: '技能组' }, { value: 2, label: '放音' },
-  { value: 3, label: 'IVR' }, { value: 4, label: '坐席' }, { value: 5, label: '外呼' }
+  { value: 3, label: 'IVR' }, { value: 4, label: '坐席' }, { value: 5, label: '外呼' },
+  { value: 6, label: 'AI 机器人' }
 ]
 const playTypeMap = { 1: '按键导航', 2: '技能组', 3: 'IVR', 4: '路由字码', 5: '挂机' }
 const playTypeOptions = [
@@ -542,6 +557,10 @@ const handleCancelConfigRow = (row) => {
 }
 
 const handleSaveConfigRow = async (row) => {
+  if (row.routeType === 6 && (!row.routeValue || !row.playValue)) {
+    ElMessage.warning('请选择已发布机器人及人工兜底技能组')
+    return
+  }
   try {
     if (row.id) {
       await updateVdnConfig(row.id, {
@@ -657,7 +676,36 @@ const handleDeleteDtmf = async (row) => {
   } catch { /* cancelled */ }
 }
 
-onMounted(loadData)
+const loadAiRouteOptions = async () => {
+  try {
+    const [bots, groups] = await Promise.all([getPublishedAiBots(), loadAllGroups()])
+    if (bots.code === 0) publishedBots.value = bots.data || []
+    groupOptions.value = groups
+  } catch {
+    ElMessage.warning('AI 机器人或技能组列表加载失败')
+  }
+}
+
+async function loadAllGroups() {
+  const groups = []
+  let pageNum = 1
+  let total = 0
+  do {
+    const response = await getGroupConfigList({ pageNum, pageSize: 100, query: '{}' })
+    if (response.code !== 0) throw new Error('技能组加载失败')
+    const page = response.data?.list || []
+    groups.push(...page)
+    total = response.data?.total || groups.length
+    if (!page.length) break
+    pageNum++
+  } while (groups.length < total)
+  return groups
+}
+
+onMounted(() => {
+  loadData()
+  loadAiRouteOptions()
+})
 </script>
 
 <style scoped>

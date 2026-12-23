@@ -210,6 +210,10 @@ export const getEngineList = (params) => {
   return request({ url: '/voxai-admin/admin/engine', method: 'get', params })
 }
 
+export const getPublishedAiBots = () => {
+  return request({ url: '/voxai-admin/admin/engine/drafts/published', method: 'get' })
+}
+
 export const saveEngine = (data) => {
   return request({ url: '/voxai-admin/admin/engine', method: 'post', data })
 }
